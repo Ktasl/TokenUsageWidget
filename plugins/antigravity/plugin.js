@@ -283,6 +283,8 @@
       processName: "language_server",
       markers: ["antigravity", "antigravity-ide"],
       csrfFlag: "--csrf_token",
+      // Antigravity 2.41+ runs a standalone server and passes the token via env instead of argv.
+      csrfEnv: "ANTIGRAVITY_SERVER_CSRF_TOKEN",
       portFlag: "--extension_server_port",
     })
   }
