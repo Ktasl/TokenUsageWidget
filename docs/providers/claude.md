@@ -108,3 +108,5 @@ The plugin never refreshes or rewrites Claude Code's login. It only reads the ac
 - Anthropic does not allow third-party apps to store or manage Claude.ai credentials ([Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)).
 
 When the stored token has expired, or the usage endpoint answers 401/403, the card says the sign-in has expired and asks you to run `claude` in Terminal. The Claude desktop app keeps its own login and does not update the token this plugin reads.
+
+On macOS the card then shows an "在終端機開啟 Claude Code" button. It opens Terminal and runs the official `claude` CLI in a login shell, so Claude Code can renew its own sign-in (type `/login` if it asks). The widget does not read or change anything during this step.

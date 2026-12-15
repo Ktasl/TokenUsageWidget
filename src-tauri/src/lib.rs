@@ -1,5 +1,6 @@
 #[cfg(target_os = "macos")]
 mod app_nap;
+mod claude_cli;
 mod config;
 mod local_http_api;
 mod log_path;
@@ -584,6 +585,7 @@ pub fn run() {
             ,background_refresh::get_background_usage
             ,menubar_summary::configure_menubar_summary
             ,menubar_summary::get_menubar_summary
+            ,claude_cli::open_claude_cli
         ])
         .setup(move |app| {
             #[cfg(target_os = "macos")]
