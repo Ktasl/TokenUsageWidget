@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "muse",
+  "name": "Muse Code",
+  "version": "0.0.1",
+  "entry": "plugin.js",
+  "icon": "icon.svg",
+  "brandColor": "#0866FF",
+  "links": [
+    { "label": "Usage", "url": "https://dev.meta.ai/usage" },
+    { "label": "Docs", "url": "https://dev.meta.ai/docs/muse-code/" }
+  ],
+  "lines": [
+    { "type": "progress", "label": "Session", "scope": "overview", "primaryOrder": 1 },
+    { "type": "progress", "label": "Weekly", "scope": "overview", "period": "weekly", "primaryOrder": 2 }
+  ]
+}

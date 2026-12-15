@@ -532,6 +532,22 @@ ctx.line.progress({
 })
 ```
 
+## Muse Code CLI
+
+```typescript
+host.muse.usageJson(): string
+```
+
+Runs the official `muse usage --json` and returns a JSON string. No other command or argument can run. The command makes no model call.
+
+| `status` | Fields | Meaning |
+| --- | --- | --- |
+| `ok` | `exitCode`, `stdout` | Muse ran; `stdout` is its report (parse it yourself) |
+| `not_installed` | | No `muse` in `~/.local/bin`, Homebrew or PATH |
+| `failed` | `reason`: `timed_out`, `spawn_failed`, `invalid_output` | Muse could not run within the probe deadline |
+
+The call is bounded to 15 seconds and the probe deadline. Output is never logged.
+
 ## ccusage (Token Usage)
 
 ```typescript

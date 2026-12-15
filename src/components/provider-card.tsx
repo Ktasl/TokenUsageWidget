@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { SkeletonLines } from "@/components/skeleton-lines"
 import { UsageSparkline } from "@/components/usage-sparkline"
 import { PluginError } from "@/components/plugin-error"
-import { ClaudeCliButton, needsClaudeCli } from "@/components/claude-cli-button"
+import { ClaudeCliButton, cliForError } from "@/components/claude-cli-button"
 import { useNowTicker } from "@/hooks/use-now-ticker"
 import { REFRESH_COOLDOWN_MS, type DisplayMode, type ResetTimerDisplayMode, type TimeFormatMode } from "@/lib/settings"
 import type { ManifestLine, MetricLine, PluginLink } from "@/lib/plugin-types"
@@ -133,6 +133,7 @@ export function ProviderCard({
   const filteredSkeletonLines = scopeFilter === "all"
     ? skeletonLines
     : skeletonLines.filter(line => line.scope === "overview")
+  const cliProvider = cliForError(providerId, error)
   const showSupplementary = dashboard || Boolean(tokenUsageReport) || providerId === "claude" || providerId === "codex"
   const tokenIssue = lines.find((line) => line.type === "badge" && line.label === "Token usage")
   const tokenLines = dashboard ? lines.flatMap((line) => {
@@ -327,7 +328,7 @@ export function ProviderCard({
         )}
 
         {error && !hasStaleData && <PluginError message={error} />}
-        {needsClaudeCli(providerId, error) && <ClaudeCliButton />}
+        {cliProvider && <ClaudeCliButton provider={cliProvider} />}
 
         {error && hasStaleData && (
           <Tooltip>
