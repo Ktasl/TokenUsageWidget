@@ -1,5 +1,9 @@
 # TokenUsageWidget
 
+## 20261215.2 測試版
+
+- 修正 Antigravity 2.41 之後找不到本機服務的問題：新版 Antigravity 不再把 CSRF token 放在指令列，改放在環境變數，所以舊版會改讀雲端備援，看不到 Gemini Weekly／Claude Weekly。
+
 ## 20261215.1 測試版
 
 - Claude 卡片改為唯讀讀取 Claude Code 登入，不再自行更新權杖；登入過期時顯示原因，並提供「在終端機開啟 Claude Code」按鈕。

@@ -1210,6 +1210,7 @@ struct LsDiscoverOpts {
     process_name: String,
     markers: Vec<String>,
     csrf_flag: String,
+    csrf_env: Option<String>,
     port_flag: Option<String>,
     extra_flags: Option<Vec<String>>,
 }
@@ -1320,10 +1321,24 @@ fn inject_ls<'js>(ctx: &Ctx<'js>, host: &Object<'js>, plugin_id: &str, deadline:
                     let csrf = if opts.csrf_flag.trim().is_empty() {
                         String::new()
                     } else {
-                        match ls_extract_flag(&command, &opts.csrf_flag) {
+                        let from_env = || {
+                            let name = opts.csrf_env.as_deref()?.trim();
+                            if name.is_empty() {
+                                return None;
+                            }
+                            let output = std::process::Command::new("/bin/ps")
+                                .args(["-wwE", "-o", "command=", "-p", &process_pid.to_string()])
+                                .output_before(deadline)
+                                .ok()?;
+                            if !output.status.success() {
+                                return None;
+                            }
+                            ls_extract_env(&String::from_utf8_lossy(&output.stdout), name)
+                        };
+                        match ls_extract_flag(&command, &opts.csrf_flag).or_else(from_env) {
                             Some(c) => c,
                             None => {
-                                log::warn!("[plugin:{}] CSRF token not found in process args", pid);
+                                log::warn!("[plugin:{}] CSRF token not found in process args or environment", pid);
                                 continue;
                             }
                         }
@@ -1445,6 +1460,16 @@ fn ls_extract_flag(command: &str, flag: &str) -> Option<String> {
     None
 }
 
+/// Extract `NAME=value` from `ps -wwE` output (command line followed by environment).
+fn ls_extract_env(ps_eww_output: &str, name: &str) -> Option<String> {
+    let prefix = format!("{}=", name);
+    ps_eww_output
+        .split_whitespace()
+        .find_map(|part| part.strip_prefix(&prefix))
+        .filter(|value| !value.is_empty())
+        .map(|value| value.to_string())
+}
+
 fn ls_marker_rank(command: &str, markers_lower: &[String]) -> Option<u8> {
     if markers_lower.is_empty() {
         return Some(0);
@@ -1452,12 +1477,14 @@ fn ls_marker_rank(command: &str, markers_lower: &[String]) -> Option<u8> {
 
     let ide_name = ls_extract_flag(command, "--ide_name").map(|v| v.to_lowercase());
     let app_data = ls_extract_flag(command, "--app_data_dir").map(|v| v.to_lowercase());
-    if ide_name.is_some() || app_data.is_some() {
+    let override_ide = ls_extract_flag(command, "--override_ide_name").map(|v| v.to_lowercase());
+    if ide_name.is_some() || app_data.is_some() || override_ide.is_some() {
         return markers_lower
             .iter()
             .any(|m| {
                 ide_name.as_ref().is_some_and(|name| name == m)
                     || app_data.as_ref().is_some_and(|dir| dir == m)
+                    || override_ide.as_ref().is_some_and(|name| name == m)
             })
             .then_some(0);
     }
@@ -1465,7 +1492,9 @@ fn ls_marker_rank(command: &str, markers_lower: &[String]) -> Option<u8> {
     let command_lower = command.to_lowercase();
     markers_lower
         .iter()
-        .any(|m| command_lower.contains(&format!("/{}/", m)))
+        .any(|m| {
+            command_lower.contains(&format!("/{}/", m)) || command_lower.contains(&format!("/{}.app/", m))
+        })
         .then_some(1)
 }
 
@@ -3171,6 +3200,35 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn ls_marker_rank_matches_standalone_antigravity_app_server() {
+        let markers = vec!["antigravity".to_string(), "antigravity-ide".to_string()];
+        assert_eq!(
+            ls_marker_rank(
+                "/Applications/Antigravity.app/Contents/Resources/bin/language_server --standalone --override_ide_name antigravity --subclient_type hub",
+                &markers
+            ),
+            Some(0)
+        );
+        assert_eq!(
+            ls_marker_rank("/Applications/Antigravity.app/Contents/Resources/bin/language_server --standalone", &markers),
+            Some(1)
+        );
+        assert_eq!(
+            ls_marker_rank("/Applications/Windsurf.app/Contents/Resources/bin/language_server --override_ide_name windsurf", &markers),
+            None
+        );
+    }
+
+    #[test]
+    fn ls_extract_env_reads_value_from_ps_eww_output() {
+        let output = "/Applications/Antigravity.app/Contents/Resources/bin/language_server --standalone PATH=/usr/bin ANTIGRAVITY_SERVER_CSRF_TOKEN=abc-123 HOME=/Users/x\n";
+        assert_eq!(ls_extract_env(output, "ANTIGRAVITY_SERVER_CSRF_TOKEN"), Some("abc-123".to_string()));
+        assert_eq!(ls_extract_env(output, "MISSING"), None);
+        assert_eq!(ls_extract_env("X_ANTIGRAVITY_SERVER_CSRF_TOKEN=nope", "ANTIGRAVITY_SERVER_CSRF_TOKEN"), None);
+        assert_eq!(ls_extract_env("ANTIGRAVITY_SERVER_CSRF_TOKEN=", "ANTIGRAVITY_SERVER_CSRF_TOKEN"), None);
     }
 
     #[test]

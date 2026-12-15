@@ -234,6 +234,7 @@ describe("antigravity plugin", () => {
       processName: "language_server",
       markers: ["antigravity", "antigravity-ide"],
       csrfFlag: "--csrf_token",
+      csrfEnv: "ANTIGRAVITY_SERVER_CSRF_TOKEN",
     }))
     expect(ctx.host.ls.discover).toHaveBeenNthCalledWith(2, expect.objectContaining({
       processName: "agy",

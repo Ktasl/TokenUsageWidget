@@ -34,6 +34,8 @@ lsof -nP -iTCP -sTCP:LISTEN -a -p <pid>
 POST https://127.0.0.1:<port>/.../GetUnleashData  → first 200 OK wins
 ```
 
+Antigravity 2.41+ runs a standalone server instead: `/Applications/Antigravity.app/Contents/Resources/bin/language_server --standalone --override_ide_name antigravity …`. It has no `--csrf_token` flag; the token is in the process environment as `ANTIGRAVITY_SERVER_CSRF_TOKEN` (read with `ps -wwE -o command= -p <pid>`). OpenUsage matches `--override_ide_name antigravity` (or an `Antigravity.app` path) and reads the token from that variable when the flag is missing. Without the token every request returns 401 `missing CSRF token`.
+
 Port and CSRF token change on every app/IDE restart. The LS may use HTTPS with a self-signed cert.
 
 `agy` can also expose the same local service via an `agy` process. It has listening ports but no CSRF token or Antigravity marker flags, so discovery matches the `agy` executable directly.
