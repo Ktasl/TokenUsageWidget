@@ -384,6 +384,7 @@
   }
 
   var QUOTA_PERIOD_MS = 5 * 60 * 60 * 1000 // 5 hours
+  var WEEKLY_PERIOD_MS = 7 * 24 * 60 * 60 * 1000
 
   function validRemainingFraction(value) {
     return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1 ? value : null
@@ -444,6 +445,59 @@
       lines.push(modelLine(ctx, models[i].label, models[i].remainingFraction, models[i].resetTime))
     }
     return lines
+  }
+
+  // --- Weekly quota (RetrieveUserQuotaSummary) ---
+
+  function weeklyLabel(groupName) {
+    var lower = groupName.toLowerCase()
+    if (lower.indexOf("gemini") !== -1) return "Gemini Weekly"
+    if (lower.indexOf("claude") !== -1 || lower.indexOf("gpt") !== -1) return "Claude Weekly"
+    return groupName + " Weekly"
+  }
+
+  function weeklyLine(ctx, label, bucket) {
+    var frac = validRemainingFraction(bucket.remainingFraction)
+    if (frac === null) return ctx.line.text({ label: label, value: "未提供有效額度" })
+    return ctx.line.progress({
+      label: label,
+      used: Math.round((1 - frac) * 100),
+      limit: 100,
+      format: { kind: "percent" },
+      resetsAt: sourceResetTime(bucket.resetTime),
+      periodDurationMs: WEEKLY_PERIOD_MS,
+    })
+  }
+
+  function buildWeeklyLines(ctx, data) {
+    var groups = data && data.response && data.response.groups
+    if (!Array.isArray(groups)) return []
+    var lines = []
+    for (var i = 0; i < groups.length; i++) {
+      var group = groups[i]
+      if (!group || typeof group !== "object" || !Array.isArray(group.buckets)) continue
+      var name = typeof group.displayName === "string" ? group.displayName.trim() : ""
+      if (!name) continue
+      for (var j = 0; j < group.buckets.length; j++) {
+        var bucket = group.buckets[j]
+        if (!bucket || typeof bucket !== "object" || bucket.window !== "weekly") continue
+        lines.push(weeklyLine(ctx, weeklyLabel(name), bucket))
+        break
+      }
+    }
+    return lines
+  }
+
+  function probeWeekly(ctx, found, csrf, metadata) {
+    try {
+      var data = callLs(ctx, found.port, found.scheme, csrf, "RetrieveUserQuotaSummary", { metadata: metadata })
+      var lines = buildWeeklyLines(ctx, data)
+      if (lines.length === 0) ctx.host.log.warn("RetrieveUserQuotaSummary returned no weekly quota")
+      return lines
+    } catch (e) {
+      ctx.host.log.warn("RetrieveUserQuotaSummary failed: " + String(e))
+      return []
+    }
   }
 
   // --- Cloud Code API ---
@@ -628,6 +682,7 @@
 
     var lines = buildModelLines(ctx, filtered)
     if (lines.length === 0) return null
+    lines = lines.concat(probeWeekly(ctx, found, discovery.csrf, metadata))
 
     var plan = null
     if (hasUserStatus) {

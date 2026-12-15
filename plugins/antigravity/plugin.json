@@ -10,6 +10,8 @@
     { "type": "progress", "label": "Gemini Pro", "scope": "overview", "primaryOrder": 1 },
     { "type": "progress", "label": "Gemini Flash", "scope": "overview" },
     { "type": "progress", "label": "Claude", "scope": "overview" },
-    { "type": "progress", "label": "Gemini 4 Argon", "scope": "overview" }
+    { "type": "progress", "label": "Gemini 4 Argon", "scope": "overview" },
+    { "type": "progress", "label": "Gemini Weekly", "scope": "overview", "period": "weekly" },
+    { "type": "progress", "label": "Claude Weekly", "scope": "overview" }
   ]
 }
