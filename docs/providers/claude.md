@@ -103,7 +103,7 @@ Keychain values use the same JSON structure as the legacy credentials file:
 
 ### Token Refresh
 
-Access tokens are short-lived JWTs. Refreshed proactively 5 minutes before expiration, or reactively on 401/403.
+Access tokens are short-lived JWTs. The plugin refreshes only after the access token has expired, or reactively on 401/403. It does not refresh early: Claude Code refreshes itself shortly before expiry and rotates the refresh token, so refreshing in the same window can make one side fail with `invalid_grant`, after which Claude Code clears its saved login.
 
 ```
 POST https://platform.claude.com/v1/oauth/token

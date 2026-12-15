@@ -1403,6 +1403,38 @@ describe("claude plugin", () => {
     ).toBe(false)
   })
 
+  it("does not refresh a token that is close to expiry but not yet expired", async () => {
+    // Claude Code refreshes itself in the minutes before expiry and rotates the refresh token.
+    // Refreshing in that window races with it and can get the Claude Code login cleared.
+    const ctx = makeCtx()
+    const now = 1_700_000_000_000
+    vi.spyOn(Date, "now").mockReturnValue(now)
+    ctx.host.fs.exists = () => true
+    ctx.host.fs.readText = () =>
+      JSON.stringify({
+        claudeAiOauth: {
+          accessToken: "token",
+          refreshToken: "refresh",
+          expiresAt: now + 2 * 60 * 1000,
+          subscriptionType: "pro",
+        },
+      })
+    ctx.host.http.request.mockReturnValue({
+      status: 200,
+      bodyText: JSON.stringify({
+        five_hour: { utilization: 10, resets_at: "2099-01-01T00:00:00.000Z" },
+      }),
+    })
+
+    const plugin = await loadPlugin()
+    const result = plugin.probe(ctx)
+    expect(result.lines.find((line) => line.label === "Session")).toBeTruthy()
+    expect(
+      ctx.host.http.request.mock.calls.some((call) => String(call[0]?.url).includes("/v1/oauth/token"))
+    ).toBe(false)
+    expect(ctx.host.fs.writeText).not.toHaveBeenCalled()
+  })
+
   it("handles malformed ccusage payload shape as runner_failed", async () => {
     const ctx = makeCtx()
     ctx.host.fs.exists = () => true

@@ -8,7 +8,11 @@
   const NON_PROD_CLIENT_ID = "22422756-60c9-4084-8eb7-27705fd5cf9a"
   const SCOPES =
     "user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload"
-  const REFRESH_BUFFER_MS = 5 * 60 * 1000 // refresh 5 minutes before expiration
+  // Claude Code rotates its refresh token on every refresh and refreshes itself shortly before
+  // expiry. Refreshing in that same window races with a running Claude Code process: whichever
+  // side loses gets invalid_grant, and Claude Code then clears its stored login. Only refresh once
+  // the access token has actually expired, so a running Claude Code always gets to refresh first.
+  const REFRESH_BUFFER_MS = 0
 
   // Rate-limit state persisted across probe() calls (module scope survives re-invocations).
   const MIN_USAGE_FETCH_INTERVAL_MS = 5 * 60 * 1000  // never poll more than once per 5 min
