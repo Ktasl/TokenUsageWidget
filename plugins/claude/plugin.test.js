@@ -501,13 +501,34 @@ describe("claude plugin", () => {
     expect(sessionLine.resetsAt).toBeUndefined()
   })
 
-  it("throws token expired on 401", async () => {
+  it("asks to run claude on 401 without refreshing or rewriting credentials", async () => {
     const ctx = makeCtx()
-    ctx.host.fs.readText = () => JSON.stringify({ claudeAiOauth: { accessToken: "token" } })
+    ctx.host.fs.readText = () =>
+      JSON.stringify({ claudeAiOauth: { accessToken: "token", refreshToken: "refresh" } })
     ctx.host.fs.exists = () => true
     ctx.host.http.request.mockReturnValue({ status: 401, bodyText: "" })
     const plugin = await loadPlugin()
-    expect(() => plugin.probe(ctx)).toThrow("Token expired")
+    expect(() => plugin.probe(ctx)).toThrow("Claude Code sign-in has expired")
+    expect(ctx.host.http.request).toHaveBeenCalledTimes(1)
+    expect(ctx.host.fs.writeText).not.toHaveBeenCalled()
+  })
+
+  it("does not call any API or rewrite credentials when the stored token has expired", async () => {
+    // Refreshing here would rotate Claude Code's single-use refresh token and can get its
+    // login cleared. Claude Code renews its own token; the plugin only reads it.
+    const ctx = makeCtx()
+    const now = 1_700_000_000_000
+    vi.spyOn(Date, "now").mockReturnValue(now)
+    ctx.host.fs.exists = () => true
+    ctx.host.fs.readText = () =>
+      JSON.stringify({
+        claudeAiOauth: { accessToken: "old", refreshToken: "refresh", expiresAt: now - 1000 },
+      })
+    const plugin = await loadPlugin()
+    expect(() => plugin.probe(ctx)).toThrow("Claude Code sign-in has expired")
+    expect(ctx.host.http.request).not.toHaveBeenCalled()
+    expect(ctx.host.fs.writeText).not.toHaveBeenCalled()
+    expect(ctx.host.keychain.writeGenericPassword).not.toHaveBeenCalled()
   })
 
   it("shows rate limited badge on 429 without throwing", async () => {
@@ -942,377 +963,6 @@ describe("claude plugin", () => {
     )
   })
 
-  it("refreshes token when expired and persists updated credentials", async () => {
-    const ctx = makeCtx()
-    ctx.host.fs.exists = () => true
-    ctx.host.fs.readText = () =>
-      JSON.stringify({
-        claudeAiOauth: {
-          accessToken: "old-token",
-          refreshToken: "refresh",
-          expiresAt: Date.now() - 1000,
-          subscriptionType: "pro",
-        },
-      })
-
-    ctx.host.http.request.mockImplementation((opts) => {
-      if (String(opts.url).includes("/v1/oauth/token")) {
-        return {
-          status: 200,
-          bodyText: JSON.stringify({ access_token: "new-token", expires_in: 3600, refresh_token: "refresh2" }),
-        }
-      }
-      return {
-        status: 200,
-        bodyText: JSON.stringify({
-          five_hour: { utilization: 10, resets_at: "2099-01-01T00:00:00.000Z" },
-        }),
-      }
-    })
-
-    const plugin = await loadPlugin()
-    const result = plugin.probe(ctx)
-    expect(result.lines.find((line) => line.label === "Session")).toBeTruthy()
-    expect(ctx.host.fs.writeText).toHaveBeenCalled()
-  })
-
-  it("includes user:file_upload in the OAuth refresh scope", async () => {
-    const ctx = makeCtx()
-    ctx.host.fs.exists = () => true
-    ctx.host.fs.readText = () =>
-      JSON.stringify({
-        claudeAiOauth: {
-          accessToken: "old-token",
-          refreshToken: "refresh",
-          expiresAt: Date.now() - 1000,
-          subscriptionType: "pro",
-        },
-      })
-
-    let refreshBody = null
-    ctx.host.http.request.mockImplementation((opts) => {
-      if (String(opts.url).includes("/v1/oauth/token")) {
-        refreshBody = JSON.parse(opts.bodyText)
-        return {
-          status: 200,
-          bodyText: JSON.stringify({ access_token: "new-token", expires_in: 3600, refresh_token: "refresh2" }),
-        }
-      }
-      return {
-        status: 200,
-        bodyText: JSON.stringify({
-          five_hour: { utilization: 10, resets_at: "2099-01-01T00:00:00.000Z" },
-        }),
-      }
-    })
-
-    const plugin = await loadPlugin()
-    plugin.probe(ctx)
-
-    expect(refreshBody.scope).toContain("user:file_upload")
-  })
-
-  it("refreshes keychain credentials and writes back to keychain", async () => {
-    const ctx = makeCtx()
-    ctx.host.fs.exists = () => false
-    ctx.host.keychain.readGenericPassword.mockReturnValue(
-      JSON.stringify({
-        claudeAiOauth: {
-          accessToken: "old-token",
-          refreshToken: "refresh",
-          expiresAt: Date.now() - 1000,
-          subscriptionType: "pro",
-        },
-      })
-    )
-
-    ctx.host.http.request.mockImplementation((opts) => {
-      if (String(opts.url).includes("/v1/oauth/token")) {
-        return {
-          status: 200,
-          bodyText: JSON.stringify({ access_token: "new-token", expires_in: 3600 }),
-        }
-      }
-      return {
-        status: 200,
-        bodyText: JSON.stringify({
-          five_hour: { utilization: 10, resets_at: "2099-01-01T00:00:00.000Z" },
-        }),
-      }
-    })
-
-    const plugin = await loadPlugin()
-    expect(() => plugin.probe(ctx)).not.toThrow()
-    expect(ctx.host.keychain.writeGenericPassword).toHaveBeenCalled()
-  })
-
-  it("retries usage request after 401 by refreshing once", async () => {
-    const ctx = makeCtx()
-    ctx.host.fs.exists = () => true
-    ctx.host.fs.readText = () =>
-      JSON.stringify({
-        claudeAiOauth: {
-          accessToken: "token",
-          refreshToken: "refresh",
-          expiresAt: Date.now() + 60_000,
-          subscriptionType: "pro",
-        },
-      })
-
-    let usageCalls = 0
-    let firstUsageHeaders = null
-    ctx.host.http.request.mockImplementation((opts) => {
-      if (String(opts.url).includes("/api/oauth/usage")) {
-        usageCalls += 1
-        if (!firstUsageHeaders) firstUsageHeaders = opts.headers
-        if (usageCalls === 1) {
-          return { status: 401, bodyText: "" }
-        }
-        return {
-          status: 200,
-          bodyText: JSON.stringify({
-            five_hour: { utilization: 10, resets_at: "2099-01-01T00:00:00.000Z" },
-          }),
-        }
-      }
-      // Refresh
-      return {
-        status: 200,
-        bodyText: JSON.stringify({ access_token: "token2", expires_in: 3600 }),
-      }
-    })
-
-    const plugin = await loadPlugin()
-    const result = plugin.probe(ctx)
-    expect(usageCalls).toBe(2)
-    expect(firstUsageHeaders["User-Agent"]).toBe("claude-code/2.1.69")
-    expect(result.lines.find((line) => line.label === "Session")).toBeTruthy()
-  })
-
-  it("throws session expired when refresh returns invalid_grant", async () => {
-    const ctx = makeCtx()
-    ctx.host.fs.exists = () => true
-    ctx.host.fs.readText = () =>
-      JSON.stringify({
-        claudeAiOauth: {
-          accessToken: "token",
-          refreshToken: "refresh",
-          expiresAt: Date.now() - 1,
-        },
-      })
-
-    ctx.host.http.request.mockImplementation((opts) => {
-      if (String(opts.url).includes("/v1/oauth/token")) {
-        return { status: 400, bodyText: JSON.stringify({ error: "invalid_grant" }) }
-      }
-      return { status: 500, bodyText: "" }
-    })
-
-    const plugin = await loadPlugin()
-    expect(() => plugin.probe(ctx)).toThrow("Session expired")
-  })
-
-  it("throws token expired when usage remains unauthorized after refresh", async () => {
-    const ctx = makeCtx()
-    ctx.host.fs.exists = () => true
-    ctx.host.fs.readText = () =>
-      JSON.stringify({
-        claudeAiOauth: {
-          accessToken: "token",
-          refreshToken: "refresh",
-          expiresAt: Date.now() + 60_000,
-        },
-      })
-
-    let usageCalls = 0
-    ctx.host.http.request.mockImplementation((opts) => {
-      if (String(opts.url).includes("/api/oauth/usage")) {
-        usageCalls += 1
-        if (usageCalls === 1) return { status: 401, bodyText: "" }
-        return { status: 403, bodyText: "" }
-      }
-      return { status: 200, bodyText: JSON.stringify({ access_token: "token2", expires_in: 3600 }) }
-    })
-
-    const plugin = await loadPlugin()
-    expect(() => plugin.probe(ctx)).toThrow("Token expired")
-  })
-
-  it("throws token expired when refresh is unauthorized", async () => {
-    const ctx = makeCtx()
-    ctx.host.fs.exists = () => true
-    ctx.host.fs.readText = () =>
-      JSON.stringify({
-        claudeAiOauth: {
-          accessToken: "token",
-          refreshToken: "refresh",
-          expiresAt: Date.now() - 1,
-        },
-      })
-
-    ctx.host.http.request.mockImplementation((opts) => {
-      if (String(opts.url).includes("/v1/oauth/token")) {
-        return { status: 401, bodyText: JSON.stringify({ error: "nope" }) }
-      }
-      return { status: 500, bodyText: "" }
-    })
-
-    const plugin = await loadPlugin()
-    expect(() => plugin.probe(ctx)).toThrow("Token expired")
-  })
-
-  it("logs when saving keychain credentials fails", async () => {
-    const ctx = makeCtx()
-    ctx.host.fs.exists = () => false
-    ctx.host.keychain.readGenericPassword.mockReturnValue(
-      JSON.stringify({
-        claudeAiOauth: {
-          accessToken: "old-token",
-          refreshToken: "refresh",
-          expiresAt: Date.now() - 1000,
-        },
-      })
-    )
-    ctx.host.keychain.writeGenericPassword.mockImplementation(() => {
-      throw new Error("write fail")
-    })
-    ctx.host.http.request.mockImplementation((opts) => {
-      if (String(opts.url).includes("/v1/oauth/token")) {
-        return { status: 200, bodyText: JSON.stringify({ access_token: "new-token", expires_in: 3600 }) }
-      }
-      return {
-        status: 200,
-        bodyText: JSON.stringify({
-          five_hour: { utilization: 10, resets_at: "2099-01-01T00:00:00.000Z" },
-        }),
-      }
-    })
-    const plugin = await loadPlugin()
-    expect(() => plugin.probe(ctx)).not.toThrow()
-    expect(ctx.host.log.error).toHaveBeenCalled()
-  })
-
-  it("writes refreshed credentials back to the current-user keychain source", async () => {
-    const ctx = makeCtx()
-    ctx.host.fs.exists = () => false
-    ctx.host.keychain.readGenericPasswordForCurrentUser.mockReturnValue(
-      JSON.stringify({
-        claudeAiOauth: {
-          accessToken: "old-token",
-          refreshToken: "refresh",
-          expiresAt: Date.now() - 1000,
-        },
-      })
-    )
-    ctx.host.http.request.mockImplementation((opts) => {
-      if (String(opts.url).includes("/v1/oauth/token")) {
-        return { status: 200, bodyText: JSON.stringify({ access_token: "new-token", expires_in: 3600 }) }
-      }
-      return {
-        status: 200,
-        bodyText: JSON.stringify({
-          five_hour: { utilization: 10, resets_at: "2099-01-01T00:00:00.000Z" },
-        }),
-      }
-    })
-
-    const plugin = await loadPlugin()
-    expect(() => plugin.probe(ctx)).not.toThrow()
-    expect(ctx.host.keychain.writeGenericPasswordForCurrentUser).toHaveBeenCalled()
-    expect(ctx.host.keychain.writeGenericPassword).not.toHaveBeenCalled()
-  })
-
-  it("writes refreshed credentials back to the legacy keychain source after fallback", async () => {
-    const ctx = makeCtx()
-    ctx.host.fs.exists = () => false
-    ctx.host.keychain.readGenericPasswordForCurrentUser.mockImplementation(() => {
-      throw new Error("keychain item not found")
-    })
-    ctx.host.keychain.readGenericPassword.mockReturnValue(
-      JSON.stringify({
-        claudeAiOauth: {
-          accessToken: "old-token",
-          refreshToken: "refresh",
-          expiresAt: Date.now() - 1000,
-        },
-      })
-    )
-    ctx.host.http.request.mockImplementation((opts) => {
-      if (String(opts.url).includes("/v1/oauth/token")) {
-        return { status: 200, bodyText: JSON.stringify({ access_token: "new-token", expires_in: 3600 }) }
-      }
-      return {
-        status: 200,
-        bodyText: JSON.stringify({
-          five_hour: { utilization: 10, resets_at: "2099-01-01T00:00:00.000Z" },
-        }),
-      }
-    })
-
-    const plugin = await loadPlugin()
-    expect(() => plugin.probe(ctx)).not.toThrow()
-    expect(ctx.host.keychain.writeGenericPassword).toHaveBeenCalled()
-    expect(ctx.host.keychain.writeGenericPasswordForCurrentUser).not.toHaveBeenCalled()
-  })
-
-  it("logs when saving credentials file fails", async () => {
-    const ctx = makeCtx()
-    ctx.host.fs.exists = () => true
-    ctx.host.fs.readText = () =>
-      JSON.stringify({
-        claudeAiOauth: {
-          accessToken: "old-token",
-          refreshToken: "refresh",
-          expiresAt: Date.now() - 1000,
-        },
-      })
-    ctx.host.fs.writeText.mockImplementation(() => {
-      throw new Error("disk full")
-    })
-    ctx.host.http.request.mockImplementation((opts) => {
-      if (String(opts.url).includes("/v1/oauth/token")) {
-        return { status: 200, bodyText: JSON.stringify({ access_token: "new-token", expires_in: 3600 }) }
-      }
-      return {
-        status: 200,
-        bodyText: JSON.stringify({
-          five_hour: { utilization: 10, resets_at: "2099-01-01T00:00:00.000Z" },
-        }),
-      }
-    })
-    const plugin = await loadPlugin()
-    expect(() => plugin.probe(ctx)).not.toThrow()
-    expect(ctx.host.log.error).toHaveBeenCalled()
-  })
-
-  it("continues when refresh request throws non-string error (returns null)", async () => {
-    const ctx = makeCtx()
-    ctx.host.fs.exists = () => true
-    ctx.host.fs.readText = () =>
-      JSON.stringify({
-        claudeAiOauth: {
-          accessToken: "token",
-          refreshToken: "refresh",
-          expiresAt: Date.now() - 1,
-        },
-      })
-
-    ctx.host.http.request.mockImplementation((opts) => {
-      if (String(opts.url).includes("/v1/oauth/token")) {
-        throw new Error("network")
-      }
-      return {
-        status: 200,
-        bodyText: JSON.stringify({
-          five_hour: { utilization: 10, resets_at: "2099-01-01T00:00:00.000Z" },
-        }),
-      }
-    })
-
-    const plugin = await loadPlugin()
-    expect(() => plugin.probe(ctx)).not.toThrow()
-  })
-
   it("falls back to keychain when file oauth exists but has no access token", async () => {
     const ctx = makeCtx()
     ctx.host.fs.exists = () => true
@@ -1342,40 +992,7 @@ describe("claude plugin", () => {
     expect(() => plugin.probe(ctx)).toThrow("Not logged in")
   })
 
-  it("continues with existing token when refresh cannot return a usable token", async () => {
-    const baseCreds = JSON.stringify({
-      claudeAiOauth: {
-        accessToken: "token",
-        refreshToken: "refresh",
-        expiresAt: Date.now() - 1,
-      },
-    })
-
-    const runCase = async (refreshResp) => {
-      const ctx = makeCtx()
-      ctx.host.fs.exists = () => true
-      ctx.host.fs.readText = () => baseCreds
-      ctx.host.http.request.mockImplementation((opts) => {
-        if (String(opts.url).includes("/v1/oauth/token")) return refreshResp
-        return {
-          status: 200,
-          bodyText: JSON.stringify({
-            five_hour: { utilization: 10, resets_at: "2099-01-01T00:00:00.000Z" },
-          }),
-        }
-      })
-
-      const plugin = await loadPlugin()
-      const result = plugin.probe(ctx)
-      expect(result.lines.find((line) => line.label === "Session")).toBeTruthy()
-    }
-
-    await runCase({ status: 500, bodyText: "" })
-    await runCase({ status: 200, bodyText: "not-json" })
-    await runCase({ status: 200, bodyText: JSON.stringify({}) })
-  })
-
-  it("skips proactive refresh when token is not near expiry", async () => {
+  it("fetches usage without refreshing when the token is still valid", async () => {
     const ctx = makeCtx()
     const now = 1_700_000_000_000
     vi.spyOn(Date, "now").mockReturnValue(now)
@@ -1420,75 +1037,6 @@ describe("claude plugin", () => {
     expect(result.plan).toBeNull()
     expect(result.lines.find((line) => line.label === "Session")).toBeTruthy()
     expect(result.lines.find((line) => line.label === "Today")).toBeUndefined()
-  })
-
-  it("throws usage request failed after refresh when retry errors", async () => {
-    const ctx = makeCtx()
-    ctx.host.fs.exists = () => true
-    ctx.host.fs.readText = () =>
-      JSON.stringify({
-        claudeAiOauth: {
-          accessToken: "token",
-          refreshToken: "refresh",
-          expiresAt: Date.now() + 60_000,
-        },
-      })
-
-    let usageCalls = 0
-    ctx.host.http.request.mockImplementation((opts) => {
-      if (String(opts.url).includes("/api/oauth/usage")) {
-        usageCalls += 1
-        if (usageCalls === 1) return { status: 401, bodyText: "" }
-        throw new Error("boom")
-      }
-      return { status: 200, bodyText: JSON.stringify({ access_token: "token2", expires_in: 3600 }) }
-    })
-
-    const plugin = await loadPlugin()
-    expect(() => plugin.probe(ctx)).toThrow("Usage request failed after refresh")
-  })
-
-  it("throws usage request failed when retryOnceOnAuth throws a non-string error", async () => {
-    const ctx = makeCtx()
-    ctx.host.fs.exists = () => true
-    ctx.host.fs.readText = () =>
-      JSON.stringify({
-        claudeAiOauth: {
-          accessToken: "token",
-          refreshToken: "refresh",
-          expiresAt: Date.now() + 60_000,
-        },
-      })
-
-    ctx.util.retryOnceOnAuth = () => {
-      throw new Error("network blew up")
-    }
-
-    const plugin = await loadPlugin()
-    expect(() => plugin.probe(ctx)).toThrow("Usage request failed. Check your connection.")
-  })
-
-  it("throws token expired when refresh response cannot be parsed", async () => {
-    const ctx = makeCtx()
-    ctx.host.fs.exists = () => true
-    ctx.host.fs.readText = () =>
-      JSON.stringify({
-        claudeAiOauth: {
-          accessToken: "token",
-          refreshToken: "refresh",
-          expiresAt: Date.now() - 1,
-        },
-      })
-
-    ctx.host.http.request.mockImplementation((opts) => {
-      if (String(opts.url).includes("/v1/oauth/token")) {
-        return { status: 400, bodyText: "not-json" }
-      }
-      return { status: 500, bodyText: "" }
-    })
-
-    const plugin = await loadPlugin()
-    expect(() => plugin.probe(ctx)).toThrow("Token expired")
   })
 
   describe("token usage: ccusage integration", () => {

@@ -9,6 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { SkeletonLines } from "@/components/skeleton-lines"
 import { UsageSparkline } from "@/components/usage-sparkline"
 import { PluginError } from "@/components/plugin-error"
+import { ClaudeCliButton, needsClaudeCli } from "@/components/claude-cli-button"
 import { useNowTicker } from "@/hooks/use-now-ticker"
 import { REFRESH_COOLDOWN_MS, type DisplayMode, type ResetTimerDisplayMode, type TimeFormatMode } from "@/lib/settings"
 import type { ManifestLine, MetricLine, PluginLink } from "@/lib/plugin-types"
@@ -326,6 +327,7 @@ export function ProviderCard({
         )}
 
         {error && !hasStaleData && <PluginError message={error} />}
+        {needsClaudeCli(providerId, error) && <ClaudeCliButton />}
 
         {error && hasStaleData && (
           <Tooltip>
