@@ -3,6 +3,7 @@
 ## 20261215.2 測試版
 
 - 修正 Antigravity 2.41 之後找不到本機服務的問題：新版 Antigravity 不再把 CSRF token 放在指令列，改放在環境變數，所以舊版會改讀雲端備援，看不到 Gemini Weekly／Claude Weekly。
+- 新增 Muse Code 卡片：透過 `muse usage --json` 顯示 5 小時與每週額度（需 Muse 1.4.13 以上，未登入時提供「在終端機開啟 Muse Code」按鈕）
 
 ## 20261215.1 測試版
 
