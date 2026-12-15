@@ -1,5 +1,10 @@
 # TokenUsageWidget
 
+## 20261215.1 測試版
+
+- Claude 卡片改為唯讀讀取 Claude Code 登入，不再自行更新權杖；登入過期時顯示原因，並提供「在終端機開啟 Claude Code」按鈕。
+- Antigravity 卡片新增 Gemini Weekly 與 Claude Weekly，顯示本週剩餘額度與重設時間（需 Antigravity 或 `agy` 正在執行）。
+
 ## 20261115.1 測試版
 
 本版整理目前 macOS 13 Intel 測試分支的選單列顯示、背景更新、用量統計與匯出改動。安裝檔採本機臨時簽署，需手動安裝；它不使用 OpenUsage 的自動更新或正式版發布流程。實際帳戶、睡眠恢復及選單列操作仍須在目標電腦確認。
