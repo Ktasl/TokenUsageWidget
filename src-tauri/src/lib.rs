@@ -586,6 +586,7 @@ pub fn run() {
             ,menubar_summary::configure_menubar_summary
             ,menubar_summary::get_menubar_summary
             ,claude_cli::open_claude_cli
+            ,claude_cli::open_muse_cli
         ])
         .setup(move |app| {
             #[cfg(target_os = "macos")]

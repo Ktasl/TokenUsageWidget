@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 mod terminal_env;
 mod command_output;
+mod muse;
 use command_output::CommandOutput;
 
 const WHITELISTED_ENV_VARS: [&str; 16] = [
@@ -539,6 +540,7 @@ pub(crate) fn inject_host_api_with_deadline<'js>(
     inject_sqlite(ctx, &host, deadline)?;
     inject_ls(ctx, &host, plugin_id, deadline)?;
     inject_ccusage(ctx, &host, plugin_id, deadline)?;
+    muse::inject_muse(ctx, &host, plugin_id, deadline)?;
 
     probe_ctx.set("host", host)?;
     globals.set("__openusage_ctx", probe_ctx)?;
