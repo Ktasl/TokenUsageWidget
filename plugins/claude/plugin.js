@@ -3,16 +3,11 @@
   const CRED_FILE_NAME = ".credentials.json"
   const KEYCHAIN_SERVICE_PREFIX = "Claude Code"
   const PROD_BASE_API_URL = "https://api.anthropic.com"
-  const PROD_REFRESH_URL = "https://platform.claude.com/v1/oauth/token"
-  const PROD_CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
-  const NON_PROD_CLIENT_ID = "22422756-60c9-4084-8eb7-27705fd5cf9a"
-  const SCOPES =
-    "user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload"
-  // Claude Code rotates its refresh token on every refresh and refreshes itself shortly before
-  // expiry. Refreshing in that same window races with a running Claude Code process: whichever
-  // side loses gets invalid_grant, and Claude Code then clears its stored login. Only refresh once
-  // the access token has actually expired, so a running Claude Code always gets to refresh first.
-  const REFRESH_BUFFER_MS = 0
+  // Credentials are read-only. The plugin never refreshes or rewrites Claude Code's login:
+  // refresh tokens are single-use, so refreshing here races with Claude Code and can get its
+  // login cleared, and Anthropic does not allow third-party apps to store or manage Claude.ai
+  // credentials. Claude Code keeps its own token fresh; the plugin only reads it.
+  const EXPIRED_LOGIN_MESSAGE = "Claude Code sign-in has expired. Run `claude` in Terminal to renew it."
 
   // Rate-limit state persisted across probe() calls (module scope survives re-invocations).
   const MIN_USAGE_FETCH_INTERVAL_MS = 5 * 60 * 1000  // never poll more than once per 5 min
@@ -169,21 +164,15 @@
 
   function getOauthConfig(ctx) {
     let baseApiUrl = PROD_BASE_API_URL
-    let refreshUrl = PROD_REFRESH_URL
-    let clientId = PROD_CLIENT_ID
     let oauthFileSuffix = ""
 
     const isAntUser = readEnvText(ctx, "USER_TYPE") === "ant"
     if (isAntUser && readEnvFlag(ctx, "USE_LOCAL_OAUTH")) {
       const localApiBase = readEnvText(ctx, "CLAUDE_LOCAL_OAUTH_API_BASE")
       baseApiUrl = (localApiBase || "http://localhost:8000").replace(/\/+$/, "")
-      refreshUrl = baseApiUrl + "/v1/oauth/token"
-      clientId = NON_PROD_CLIENT_ID
       oauthFileSuffix = "-local-oauth"
     } else if (isAntUser && readEnvFlag(ctx, "USE_STAGING_OAUTH")) {
       baseApiUrl = "https://api-staging.anthropic.com"
-      refreshUrl = "https://platform.staging.ant.dev/v1/oauth/token"
-      clientId = NON_PROD_CLIENT_ID
       oauthFileSuffix = "-staging-oauth"
     }
 
@@ -191,20 +180,13 @@
     if (customOauthBase) {
       const base = customOauthBase.replace(/\/+$/, "")
       baseApiUrl = base
-      refreshUrl = base + "/v1/oauth/token"
       oauthFileSuffix = "-custom-oauth"
     }
 
-    const clientIdOverride = readEnvText(ctx, "CLAUDE_CODE_OAUTH_CLIENT_ID")
-    if (clientIdOverride) {
-      clientId = clientIdOverride
-    }
 
     return {
       baseApiUrl: baseApiUrl,
       usageUrl: baseApiUrl + "/api/oauth/usage",
-      refreshUrl: refreshUrl,
-      clientId: clientId,
       oauthFileSuffix: oauthFileSuffix,
     }
   }
@@ -357,118 +339,6 @@
       return scopes.indexOf("user:profile") !== -1
     }
     return true
-  }
-
-  function saveCredentials(ctx, source, serviceName, fullData) {
-    // MUST use minified JSON - macOS `security -w` hex-encodes values with newlines,
-    // which Claude Code can't read back, causing it to invalidate the session.
-    const text = JSON.stringify(fullData)
-    if (source === "file") {
-      try {
-        ctx.host.fs.writeText(getClaudeCredentialsPath(ctx), text)
-      } catch (e) {
-        ctx.host.log.error("Failed to write Claude credentials file: " + String(e))
-      }
-      return
-    }
-    if (!serviceName) {
-      ctx.host.log.error("Refusing keychain write: missing service name (source=" + source + ")")
-      return
-    }
-    if (source === "keychain-current-user") {
-      try {
-        if (typeof ctx.host.keychain.writeGenericPasswordForCurrentUser === "function") {
-          ctx.host.keychain.writeGenericPasswordForCurrentUser(serviceName, text)
-        } else {
-          ctx.host.keychain.writeGenericPassword(serviceName, text)
-        }
-      } catch (e) {
-        ctx.host.log.error("Failed to write Claude credentials keychain: " + String(e))
-      }
-    } else if (source === "keychain-legacy" || source === "keychain") {
-      try {
-        ctx.host.keychain.writeGenericPassword(serviceName, text)
-      } catch (e) {
-        ctx.host.log.error("Failed to write Claude credentials keychain: " + String(e))
-      }
-    }
-  }
-
-  function needsRefresh(ctx, oauth, nowMs) {
-    return ctx.util.needsRefreshByExpiry({
-      nowMs,
-      expiresAtMs: oauth.expiresAt,
-      bufferMs: REFRESH_BUFFER_MS,
-    })
-  }
-
-  function refreshToken(ctx, creds) {
-    const { oauth, source, fullData } = creds
-    if (!oauth.refreshToken) {
-      ctx.host.log.warn("refresh skipped: no refresh token")
-      return null
-    }
-
-    const oauthConfig = getOauthConfig(ctx)
-    ctx.host.log.info("attempting token refresh")
-    try {
-      const resp = ctx.util.request({
-        method: "POST",
-        url: oauthConfig.refreshUrl,
-        headers: { "Content-Type": "application/json" },
-        bodyText: JSON.stringify({
-          grant_type: "refresh_token",
-          refresh_token: oauth.refreshToken,
-          client_id: oauthConfig.clientId,
-          scope: SCOPES,
-        }),
-        timeoutMs: 15000,
-      })
-
-      if (resp.status === 400 || resp.status === 401) {
-        let errorCode = null
-        const body = ctx.util.tryParseJson(resp.bodyText)
-        if (body) errorCode = body.error || body.error_description
-        ctx.host.log.error("refresh failed: status=" + resp.status + " error=" + String(errorCode))
-        if (errorCode === "invalid_grant") {
-          throw "Session expired. Run `claude` to log in again."
-        }
-        throw "Token expired. Run `claude` to log in again."
-      }
-      if (resp.status < 200 || resp.status >= 300) {
-        ctx.host.log.warn("refresh returned unexpected status: " + resp.status)
-        return null
-      }
-
-      const body = ctx.util.tryParseJson(resp.bodyText)
-      if (!body) {
-        ctx.host.log.warn("refresh response not valid JSON")
-        return null
-      }
-      const newAccessToken = body.access_token
-      if (!newAccessToken) {
-        ctx.host.log.warn("refresh response missing access_token")
-        return null
-      }
-
-      // Update oauth credentials
-      oauth.accessToken = newAccessToken
-      if (body.refresh_token) oauth.refreshToken = body.refresh_token
-      if (typeof body.expires_in === "number") {
-        oauth.expiresAt = Date.now() + body.expires_in * 1000
-      }
-
-      // Persist updated credentials back to the same source we read from.
-      fullData.claudeAiOauth = oauth
-      saveCredentials(ctx, source, creds.serviceName, fullData)
-
-      ctx.host.log.info("refresh succeeded, new token expires in " + (body.expires_in || "unknown") + "s")
-      return newAccessToken
-    } catch (e) {
-      if (typeof e === "string") throw e
-      ctx.host.log.error("refresh exception: " + String(e))
-      return null
-    }
   }
 
   function fetchUsage(ctx, accessToken) {
@@ -871,7 +741,7 @@
     markProbeStage(ctx, "quota")
 
     const nowMs = Date.now()
-    let accessToken = creds.oauth.accessToken
+    const accessToken = creds.oauth.accessToken
     const homePath = getClaudeHomeOverride(ctx)
     const canFetchLiveUsage = hasProfileScope(creds)
 
@@ -903,48 +773,26 @@
             MIN_USAGE_FETCH_INTERVAL_MS / 1000 + "s)"
           )
         } else {
-        // Proactively refresh if token is expired or about to expire
-        if (needsRefresh(ctx, creds.oauth, nowMs)) {
-          ctx.host.log.info("token needs refresh (expired or expiring soon)")
-          const refreshed = refreshToken(ctx, creds)
-          if (refreshed) {
-            accessToken = refreshed
-          } else {
-            ctx.host.log.warn("proactive refresh failed, trying with existing token")
-          }
+        // Claude Code refreshes its own token while it runs. An expired token means it has not
+        // run recently, so ask the user to open it instead of refreshing here.
+        const expiresAt = Number(creds.oauth.expiresAt)
+        if (Number.isFinite(expiresAt) && expiresAt > 0 && nowMs >= expiresAt) {
+          ctx.host.log.error("probe failed: stored access token expired")
+          throw EXPIRED_LOGIN_MESSAGE
         }
 
         lastUsageFetchMs = nowMs
         let resp
-        let didRefresh = false
         try {
-          resp = ctx.util.retryOnceOnAuth({
-            request: (token) => {
-              try {
-                return fetchUsage(ctx, token || accessToken)
-              } catch (e) {
-                ctx.host.log.error("usage request exception: " + String(e))
-                if (didRefresh) {
-                  throw "Usage request failed after refresh. Try again."
-                }
-                throw "Usage request failed. Check your connection."
-              }
-            },
-            refresh: () => {
-              ctx.host.log.info("usage returned 401, attempting refresh")
-              didRefresh = true
-              return refreshToken(ctx, creds)
-            },
-          })
+          resp = fetchUsage(ctx, accessToken)
         } catch (e) {
-          if (typeof e === "string") throw e
-          ctx.host.log.error("usage request failed: " + String(e))
+          ctx.host.log.error("usage request exception: " + String(e))
           throw "Usage request failed. Check your connection."
         }
 
         if (ctx.util.isAuthStatus(resp.status)) {
-          ctx.host.log.error("usage returned auth error after all retries: status=" + resp.status)
-          throw "Token expired. Run `claude` to log in again."
+          ctx.host.log.error("usage returned auth error: status=" + resp.status)
+          throw EXPIRED_LOGIN_MESSAGE
         }
 
         if (resp.status === 429) {

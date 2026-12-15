@@ -7,7 +7,6 @@
 - **Protocol:** REST (plain JSON)
 - **Base URL:** `https://api.anthropic.com`
 - **Auth provider:** `platform.claude.com` (OAuth 2.0)
-- **Client ID:** `9d1c250a-e61b-44d9-88ed-5944d1962f5e`
 - **Beta header required:** `anthropic-beta: oauth-2025-04-20`
 - **Utilization:** integer percentage (0-100)
 - **Credits:** cents (divide by 100 for dollars)
@@ -103,26 +102,9 @@ Keychain values use the same JSON structure as the legacy credentials file:
 
 ### Token Refresh
 
-Access tokens are short-lived JWTs. The plugin refreshes only after the access token has expired, or reactively on 401/403. It does not refresh early: Claude Code refreshes itself shortly before expiry and rotates the refresh token, so refreshing in the same window can make one side fail with `invalid_grant`, after which Claude Code clears its saved login.
+The plugin never refreshes or rewrites Claude Code's login. It only reads the access token that Claude Code keeps up to date.
 
-```
-POST https://platform.claude.com/v1/oauth/token
-Content-Type: application/json
-```
+- Refresh tokens are single-use. If the plugin refreshed too, it would race with Claude Code, and the side that loses gets `invalid_grant`, after which Claude Code clears its saved login.
+- Anthropic does not allow third-party apps to store or manage Claude.ai credentials ([Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)).
 
-```json
-{
-  "grant_type": "refresh_token",
-  "refresh_token": "<refresh_token>",
-  "client_id": "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
-  "scope": "user:profile user:inference user:sessions:claude_code user:mcp_servers user:file_upload"
-}
-```
-
-```jsonc
-{
-  "access_token": "<new_jwt>",
-  "refresh_token": "<new_refresh_token>",  // may be same as previous
-  "expires_in": 3600                       // seconds
-}
-```
+When the stored token has expired, or the usage endpoint answers 401/403, the card says the sign-in has expired and asks you to run `claude` in Terminal. The Claude desktop app keeps its own login and does not update the token this plugin reads.
