@@ -38,6 +38,6 @@ An exhausted window can report more than 100%; the card shows it as 100%.
 | No quota reading yet | Muse has not seen an allowance yet. Use Muse Code once, then refresh. |
 | Could not report usage | Update Muse to 1.4.13 or later. |
 
-## Not supported
+## Muse on muse.ai
 
-The Muse chat app and website (Meta One plans) have no known way to read remaining usage, so only the Muse Code subscription is tracked.
+The Muse agent on muse.ai has its own allowance, separate from Muse Code. Track it with the [Muse](muse-web.md) card.

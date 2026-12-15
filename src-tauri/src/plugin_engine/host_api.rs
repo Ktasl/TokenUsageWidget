@@ -61,6 +61,12 @@ impl ProbeDeadline {
             .unwrap_or(false)
     }
 
+    /// When native work must stop, leaving `reserve` of the probe for the plugin to finish.
+    pub(crate) fn end_before(self, fallback: Duration, reserve: Duration) -> Instant {
+        let end = self.expires_at.unwrap_or_else(|| Instant::now() + fallback);
+        end.checked_sub(reserve).unwrap_or(end)
+    }
+
     fn clamp_duration(self, requested: Duration) -> Option<Duration> {
         let Some(expires_at) = self.expires_at else {
             return Some(requested);
@@ -540,7 +546,7 @@ pub(crate) fn inject_host_api_with_deadline<'js>(
     inject_sqlite(ctx, &host, deadline)?;
     inject_ls(ctx, &host, plugin_id, deadline)?;
     inject_ccusage(ctx, &host, plugin_id, deadline)?;
-    muse::inject_muse(ctx, &host, plugin_id, deadline)?;
+    muse::inject_muse(ctx, &host, plugin_id, app_data_dir, deadline)?;
 
     probe_ctx.set("host", host)?;
     globals.set("__openusage_ctx", probe_ctx)?;

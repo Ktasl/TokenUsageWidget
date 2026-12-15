@@ -3,11 +3,13 @@ import { invoke } from "@tauri-apps/api/core"
 import { SquareTerminal } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
-// Some plugins only read the sign-in that a provider's official CLI keeps up to date
-// (Claude Code for Claude, Muse Code for Muse). Offer a one-click way to run that CLI.
+// Some plugins only read a sign-in kept elsewhere: the official CLI for Claude Code and
+// Muse Code, and the widget's own muse.ai window for Muse. Offer a one-click way to renew it.
+const CLI_HELP = "開啟後如顯示未登入，輸入 /login；完成後重新整理用量。"
 const CLIS = {
-  claude: { command: "open_claude_cli", pattern: /`claude`/, label: "在終端機開啟 Claude Code" },
-  muse: { command: "open_muse_cli", pattern: /`muse`/, label: "在終端機開啟 Muse Code" },
+  claude: { command: "open_claude_cli", pattern: /`claude`/, label: "在終端機開啟 Claude Code", help: CLI_HELP },
+  muse: { command: "open_muse_cli", pattern: /`muse`/, label: "在終端機開啟 Muse Code", help: CLI_HELP },
+  "muse-web": { command: "open_muse_web_login", pattern: /登入 Muse/, label: "登入 Muse", help: "在跳出的視窗登入 muse.ai，看到聊天畫面後關閉視窗，再重新整理用量。" },
 } as const
 
 type CliProvider = keyof typeof CLIS
@@ -38,9 +40,7 @@ export function ClaudeCliButton({ provider = "claude" }: { provider?: CliProvide
         <SquareTerminal className="size-4" />
         {cli.label}
       </Button>
-      <p className="mt-1 text-xs text-muted-foreground">
-        開啟後如顯示未登入，輸入 <code className="rounded bg-muted px-1 font-mono">/login</code>；完成後重新整理用量。
-      </p>
+      <p className="mt-1 text-xs text-muted-foreground">{cli.help}</p>
       {failure && <p role="alert" className="mt-1 text-xs text-destructive">{failure}</p>}
     </div>
   )

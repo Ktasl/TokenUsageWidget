@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "muse-web",
+  "name": "Muse",
+  "version": "0.0.1",
+  "entry": "plugin.js",
+  "icon": "icon.svg",
+  "brandColor": "#0866FF",
+  "links": [
+    { "label": "Muse", "url": "https://muse.ai/" }
+  ],
+  "lines": [
+    { "type": "progress", "label": "Weekly", "scope": "overview", "period": "weekly", "primaryOrder": 1 },
+    { "type": "progress", "label": "Extra tokens", "scope": "detail" }
+  ]
+}

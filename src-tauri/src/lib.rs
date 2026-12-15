@@ -11,6 +11,7 @@ mod tray;
 mod usage_export;
 mod background_refresh;
 mod menubar_summary;
+mod muse_web;
 
 /// Debug-only synthetic bitmap verification; never starts the app or providers.
 #[cfg(all(target_os = "macos", debug_assertions))]
@@ -587,6 +588,7 @@ pub fn run() {
             ,menubar_summary::get_menubar_summary
             ,claude_cli::open_claude_cli
             ,claude_cli::open_muse_cli
+            ,muse_web::open_muse_web_login
         ])
         .setup(move |app| {
             #[cfg(target_os = "macos")]

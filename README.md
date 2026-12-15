@@ -36,6 +36,7 @@ OpenUsage lives in your menu bar and shows you how much of your AI coding subscr
 - [**Kiro**](docs/providers/kiro.md) / credits, bonus credits, overages
 - [**Kimi Code**](docs/providers/kimi.md) / session, weekly
 - [**MiniMax**](docs/providers/minimax.md) / coding plan session
+- [**Muse**](docs/providers/muse-web.md) / weekly, extra tokens (muse.ai sign-in)
 - [**Muse Code**](docs/providers/muse.md) / 5h, weekly (via the `muse` CLI)
 - [**OpenCode Go**](docs/providers/opencode-go.md) / 5h, weekly, monthly spend limits
 - [**Devin**](docs/providers/devin.md) / weekly quota, extra usage

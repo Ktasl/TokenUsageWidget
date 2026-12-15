@@ -20,6 +20,11 @@ describe("cliForError", () => {
     expect(cliForError("muse", "No Muse Code subscription on this sign-in.")).toBeNull()
     expect(cliForError("claude", "Run `muse` and sign in.")).toBeNull()
   })
+
+  it("offers the muse.ai sign-in for the Muse web card", () => {
+    expect(cliForError("muse-web", "Muse sign-in expired. Press 登入 Muse to sign in again.")).toBe("muse-web")
+    expect(cliForError("muse-web", "Muse usage request failed. Check your connection and try again.")).toBeNull()
+  })
 })
 
 describe("ClaudeCliButton", () => {
@@ -38,6 +43,14 @@ describe("ClaudeCliButton", () => {
     render(<ClaudeCliButton provider="muse" />)
     fireEvent.click(screen.getByRole("button", { name: /在終端機開啟 Muse Code/ }))
     expect(native.invoke).toHaveBeenCalledWith("open_muse_cli")
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument())
+  })
+
+  it("opens the muse.ai sign-in window for the Muse web card", async () => {
+    native.invoke.mockResolvedValue(undefined)
+    render(<ClaudeCliButton provider="muse-web" />)
+    fireEvent.click(screen.getByRole("button", { name: /登入 Muse/ }))
+    expect(native.invoke).toHaveBeenCalledWith("open_muse_web_login")
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument())
   })
 
