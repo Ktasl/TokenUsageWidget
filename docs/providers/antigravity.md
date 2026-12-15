@@ -11,7 +11,7 @@ Antigravity is built on Codeium/Windsurf-derived infrastructure and uses the sam
 - **Service:** `exa.language_server_pb.LanguageServerService`
 - **Auth:** CSRF token from app/IDE process args; Google OAuth tokens from SQLite; `agy` token from macOS Keychain
 - **Quota:** fraction (0.0–1.0, where 1.0 = 100% remaining)
-- **Quota window:** 5 hours
+- **Quota window:** 5 hours per model, plus a weekly limit per model group
 - **Timestamps:** ISO 8601
 - **Requires:** Antigravity app/IDE running, signed-in app/IDE SQLite credentials, or `agy` signed in
 
@@ -114,6 +114,33 @@ POST http://127.0.0.1:{port}/exa.language_server_pb.LanguageServerService/GetUse
   }
 }
 ```
+
+### RetrieveUserQuotaSummary (weekly limits)
+
+Returns the shared quota groups shown in Antigravity's Models & Usage settings. Each group has a 5-hour and a weekly bucket. OpenUsage reads only the weekly bucket and shows it as **Gemini Weekly** and **Claude Weekly** (remaining %, with the weekly reset time). It is called on the same local server as `GetUserStatus` (Antigravity app/IDE or `agy`), with the same request body. If it fails, the 5-hour lines still show and the failure is logged.
+
+```
+POST http://127.0.0.1:{port}/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary
+```
+
+```jsonc
+{
+  "response": {
+    "groups": [
+      {
+        "displayName": "Claude and GPT models",
+        "buckets": [
+          { "bucketId": "...", "displayName": "Five Hour Limit", "window": "5h", "remainingFraction": 1, "resetTime": "..." },
+          { "bucketId": "...", "displayName": "Weekly Limit", "window": "weekly", "remainingFraction": 0.42, "resetTime": "..." }
+        ]
+      }
+      // "Gemini Models" group has the same shape
+    ]
+  }
+}
+```
+
+The Cloud Code fallbacks (signed-out app, `agy` keychain) don't return weekly limits, so the weekly lines only appear when the app or `agy` is running.
 
 ### GetCommandModelConfigs (fallback)
 
