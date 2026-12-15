@@ -65,6 +65,7 @@ pub(super) fn inject_muse<'js>(
     ctx: &Ctx<'js>,
     host: &Object<'js>,
     plugin_id: &str,
+    app_data_dir: &std::path::Path,
     deadline: ProbeDeadline,
 ) -> rquickjs::Result<()> {
     let muse_obj = Object::new(ctx.clone())?;
@@ -73,6 +74,17 @@ pub(super) fn inject_muse<'js>(
         "usageJson",
         Function::new(ctx.clone(), move || -> String { run_usage(deadline, &pid).to_string() })?,
     )?;
+    // The saved muse.ai web session is only handed to the Muse web plugin.
+    if plugin_id == "muse-web" {
+        let data_dir = app_data_dir.to_path_buf();
+        muse_obj.set(
+            "webSubscriptionJson",
+            Function::new(ctx.clone(), move || -> String {
+                let end = deadline.end_before(Duration::from_secs(25), Duration::from_secs(2));
+                crate::muse_web::fetch_subscription(&data_dir, end).to_string()
+            })?,
+        )?;
+    }
     host.set("muse", muse_obj)?;
     Ok(())
 }

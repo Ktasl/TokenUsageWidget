@@ -44,7 +44,7 @@ fn icon_bytes(id: &str) -> Option<&'static [u8]> {
         "devin" => icon!("devin"), "factory" => icon!("factory"), "jetbrains-ai-assistant" => icon!("jetbrains-ai-assistant"),
         "kimi" => icon!("kimi"), "minimax" => icon!("minimax"), "kiro" => icon!("kiro"),
         "perplexity" => icon!("perplexity"), "synthetic" => icon!("synthetic"), "zai" => icon!("zai"),
-        "opencode-go" => icon!("opencode-go"), "muse" => icon!("muse"), "mock" => icon!("mock"), _ => None,
+        "opencode-go" => icon!("opencode-go"), "muse" | "muse-web" => icon!("muse"), "mock" => icon!("mock"), _ => None,
     }
 }
 
@@ -213,7 +213,7 @@ mod tests {
     }
     #[test]
     fn all_bundled_services_and_both_models_have_embedded_brand_icons() {
-        for id in ["amp", "antigravity", "claude", "codex", "copilot", "cursor", "devin", "factory", "grok", "jetbrains-ai-assistant", "kimi", "kiro", "minimax", "muse", "opencode-go", "perplexity", "synthetic", "zai", "gemini"] {
+        for id in ["amp", "antigravity", "claude", "codex", "copilot", "cursor", "devin", "factory", "grok", "jetbrains-ai-assistant", "kimi", "kiro", "minimax", "muse", "muse-web", "opencode-go", "perplexity", "synthetic", "zai", "gemini"] {
             assert!(icon_bytes(id).unwrap().starts_with(b"\x89PNG\r\n\x1a\n"), "{id}");
         }
         assert_ne!(icon_bytes("gemini"), icon_bytes("claude"));

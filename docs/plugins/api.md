@@ -548,6 +548,12 @@ Runs the official `muse usage --json` and returns a JSON string. No other comman
 
 The call is bounded to 15 seconds and the probe deadline. Output is never logged.
 
+```typescript
+host.muse.webSubscriptionJson(): string   // muse-web plugin only
+```
+
+Calls muse.ai's subscription action with the muse.ai sign-in saved by the 登入 Muse window, and returns a JSON string: `{ status: "ok", reply }` (the action's result), `{ status: "signed_out", expired? }`, or `{ status: "failed", reason }` (`action_not_found`, `action_rejected`, `discovery_timed_out`, `network`, `http_error`, `timed_out`, `unsupported_platform`). Cookies, replies and the action id are never logged.
+
 ## ccusage (Token Usage)
 
 ```typescript
