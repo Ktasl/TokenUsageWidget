@@ -370,6 +370,8 @@
     if (lower.indexOf("gemini") !== -1 && lower.indexOf("argon") !== -1) return "Gemini 4 Argon"
     if (lower.indexOf("gemini") !== -1 && lower.indexOf("pro") !== -1) return "Gemini Pro"
     if (lower.indexOf("gemini") !== -1 && lower.indexOf("flash") !== -1) return "Gemini Flash"
+    // Gemini 4 models (Neon, Carbon, Hydrogen) and the Orchestrator share Gemini's main quota pool.
+    if (lower.indexOf("gemini") !== -1 || lower.indexOf("orchestrator") !== -1) return "Gemini Pro"
     // All non-Gemini models (Claude, GPT-OSS, etc.) share a single quota pool
     return "Claude"
   }
