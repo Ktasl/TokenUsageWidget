@@ -1,5 +1,9 @@
 # TokenUsageWidget
 
+## 20261217.1 測試版
+
+- 修正 Antigravity 的 Gemini 4（Neon、Carbon、Hydrogen）與 Orchestrator 被算進 Claude 5 小時額度的問題；現在歸到 Gemini Pro，選單列的 Gemini 數字也恢復顯示。
+
 ## 20261215.2 測試版
 
 - 修正 Antigravity 2.41 之後找不到本機服務的問題：新版 Antigravity 不再把 CSRF token 放在指令列，改放在環境變數，所以舊版會改讀雲端備援，看不到 Gemini Weekly／Claude Weekly。
