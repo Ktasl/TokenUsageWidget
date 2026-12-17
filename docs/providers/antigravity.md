@@ -189,6 +189,7 @@ POST http://127.0.0.1:{port}/exa.language_server_pb.LanguageServerService/GetCom
 
 Models are dynamic — the list changes as Google adds/removes them. The plugin reads labels from the response, not a hardcoded list.
 Gemini 4 Argon High/Medium/Low variants are grouped into one `Gemini 4 Argon` quota line, using the lowest remaining fraction returned for that model family.
+Other Gemini models (for example Gemini 4 Neon, Carbon, Hydrogen) and the Orchestrator share Gemini's main 5-hour pool and are shown as `Gemini Pro`. Only non-Gemini models (Claude, GPT) are grouped under `Claude`.
 
 Interestingly, non-Google models (Claude, GPT-OSS) are proxied through Codeium/Windsurf infrastructure — Antigravity uses the same language server binary as Windsurf. The `GetUserStatus` response also includes `monthlyPromptCredits`, `monthlyFlowCredits`, and `monthlyFlexCreditPurchaseAmount` fields inherited from the Windsurf credit system, but these appear to be completely irrelevant to Antigravity's quota model which is purely fraction-based per model.
 

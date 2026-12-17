@@ -106,3 +106,31 @@ describe("antigravity weekly quota", () => {
     expect(ctx.host.log.warn).toHaveBeenCalled()
   })
 })
+
+describe("antigravity Gemini 4 model pools", () => {
+  it("puts Gemini 4 Neon/Carbon/Hydrogen and Orchestrator in the Gemini pool, not Claude", async () => {
+    delete globalThis.__openusage_plugin
+    vi.resetModules()
+    const ctx = makeCtx()
+    ctx.host.sqlite.query.mockReturnValue("[]")
+    ctx.host.ls.discover.mockImplementation((o) => (o.processName === "agy" ? null : { pid: 1, csrf: "csrf", ports: [42001], extensionPort: null }))
+    const configs = [
+      { label: "Gemini 4 Neon (High)", quotaInfo: { remainingFraction: 0.5, resetTime: "2026-12-15T19:06:06Z" } },
+      { label: "Gemini 4 Carbon (Low)", quotaInfo: { remainingFraction: 0.5, resetTime: "2026-12-15T19:06:06Z" } },
+      { label: "Gemini 4 Hydrogen (XHigh)", quotaInfo: { remainingFraction: 0.5, resetTime: "2026-12-15T19:06:06Z" } },
+      { label: "Orchestrator (Neon/Carbon/Argon)", quotaInfo: { remainingFraction: 0.5, resetTime: "2026-12-15T19:06:06Z" } },
+      { label: "Claude Opus 5.5 (High)", quotaInfo: { remainingFraction: 1, resetTime: "2026-12-15T20:44:00Z" } },
+    ]
+    ctx.host.http.request.mockImplementation((req) => {
+      const url = String(req.url)
+      if (url.includes("GetUnleashData")) return { status: 200, bodyText: "{}" }
+      if (url.includes("GetUserStatus")) return { status: 200, bodyText: JSON.stringify({ userStatus: { cascadeModelConfigData: { clientModelConfigs: configs } } }) }
+      return { status: 500, bodyText: "" }
+    })
+    await import("./plugin.js")
+    const { lines } = globalThis.__openusage_plugin.probe(ctx)
+    expect(lines.map((l) => l.label)).toEqual(["Gemini Pro", "Claude"])
+    expect(lines[0]).toMatchObject({ type: "progress", used: 50, resetsAt: "2026-12-15T19:06:06Z" })
+    expect(lines[1]).toMatchObject({ type: "progress", used: 0, resetsAt: "2026-12-15T20:44:00Z" })
+  })
+})
