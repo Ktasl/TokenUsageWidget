@@ -33,7 +33,9 @@ const packet = (style: "compact" | "quota" = "compact", enabled = true): Menubar
   enabled, style, pluginIds: [...ids], geminiMetric: "flash", error: null,
   groups: ids.map(id => ({ id, name: id, rows: id === "antigravity" ? [
     { key: "gemini", label: "Gemini Flash", remainingPercent: 0, countdown: "4h02m", status: "fresh" },
+    { key: "gemini_weekly", label: "Gemini Weekly", remainingPercent: 41, countdown: "5d00h00m", status: "fresh" },
     { key: "claude", label: "Claude", remainingPercent: 100, countdown: "2h12m", status: "fresh" },
+    { key: "claude_weekly", label: "Claude Weekly", remainingPercent: 87, countdown: "5d00h00m", status: "fresh" },
   ] : [
     { key: "session", label: "Session", remainingPercent: 63, countdown: "38m", status: "fresh" },
     { key: "weekly", label: "Weekly", remainingPercent: null, countdown: null, status: "missing" },
@@ -109,6 +111,9 @@ describe("independent compact theme acceptance", () => {
     expect(masks).toHaveLength(3)
     expect(masks[0].style.maskImage).toContain("antigravity-brand.svg")
     expect(masks[1].style.maskImage).not.toBe(masks[2].style.maskImage)
+    for (const value of ["41%", "87%"]) expect(screen.getByText(value)).toHaveClass("text-[17px]")
+    expect(screen.getAllByText("S")).toHaveLength(2)
+    expect(screen.getAllByText("W")).toHaveLength(2)
     for (const value of ["0%", "100%"]) expect(screen.getByText(value)).toHaveClass("text-[17px]")
     expect(container.textContent).not.toMatch(/4h02m|2h12m|Gemini|Claude|AG/)
     const missing = packet(); missing.groups[0].rows[0] = { ...missing.groups[0].rows[0], remainingPercent: null, countdown: null, status: "missing" }

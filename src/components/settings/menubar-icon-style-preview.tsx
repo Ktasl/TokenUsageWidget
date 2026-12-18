@@ -75,8 +75,8 @@ export function MenubarIconStylePreview({
     return <div className={cn("inline-flex max-w-full items-center gap-1 overflow-hidden", textClass)} title="圖示與剩餘百分比，不顯示時間">
       <ProviderIconMask iconUrl={providerIcon} isActive={isActive} sizePx={18} />
       {rows.map(row => <span key={row.key} className="inline-flex shrink-0 items-baseline gap-0.5" title={`${group?.name ?? "服務"} ${row.label}`}>
-        {isAntigravity ? <ProviderIconMask iconUrl={row.key === "gemini" ? geminiIcon : claudeIcon} isActive={isActive} sizePx={18} /> :
-          <span className="text-[8px] font-medium">{({ session: "S", weekly: "W" } as Record<string, string>)[row.key] ?? ""}</span>}
+        {isAntigravity && !row.key.endsWith("_weekly") && <ProviderIconMask iconUrl={row.key.startsWith("gemini") ? geminiIcon : claudeIcon} isActive={isActive} sizePx={18} />}
+        <span className="text-[8px] font-medium">{isAntigravity ? (row.key.endsWith("_weekly") ? "W" : "S") : ({ session: "S", weekly: "W" } as Record<string, string>)[row.key] ?? ""}</span>
         <span className="text-[17px] font-semibold leading-none tabular-nums">{row.remainingPercent === null ? "--%" : `${row.remainingPercent}%`}</span>
       </span>)}
     </div>;
@@ -88,7 +88,7 @@ export function MenubarIconStylePreview({
       <span className="font-semibold">{group?.name ?? "Claude"}</span>
       <span className="text-left font-medium tabular-nums">
         {(group?.rows ?? [{ key: "S", label: "Session", remainingPercent: null, countdown: null }, { key: "W", label: "Weekly", remainingPercent: null, countdown: null }]).map(row =>
-          <span key={row.key} className="block whitespace-nowrap">{({ session: "S", weekly: "W", gemini: "G", claude: "C" } as Record<string, string>)[row.key] ?? row.key} {row.remainingPercent === null ? "--%" : `${row.remainingPercent}%`} · {row.countdown ?? "--"}</span>)}
+          <span key={row.key} className="block whitespace-nowrap">{({ session: "S", weekly: "W", gemini: "G", gemini_weekly: "GW", claude: "C", claude_weekly: "CW" } as Record<string, string>)[row.key] ?? row.key} {row.remainingPercent === null ? "--%" : `${row.remainingPercent}%`} · {row.countdown ?? "--"}</span>)}
       </span>
     </div>;
   }

@@ -10,13 +10,21 @@ fn compact_parts(groups: &[SummaryGroup]) -> Vec<CompactPart<'_>> {
     let mut parts = Vec::new();
     for (index, group) in groups.iter().enumerate() {
         if index > 0 { parts.extend([Space(10.0), Divider, Space(10.0)]); }
-        parts.extend([Icon(&group.id), Space(4.0)]);
+        parts.extend([Icon(&group.id), Space(if group.id == "antigravity" { 10.0 } else { 4.0 })]);
         for (index, row) in group.rows.iter().enumerate() {
-            if index > 0 { parts.push(Space(8.0)); }
             if group.id == "antigravity" {
-                parts.extend([Icon(if row.key == "gemini" { "gemini" } else { "claude" }), Space(3.0)]);
-            } else if row.key == "session" || row.key == "weekly" {
-                parts.extend([Tag(row_tag(row)), Space(2.0)]);
+                // Each model gets its own icon followed by S (5h) and W (weekly),
+                // laid out like the Claude and Codex groups.
+                let model = if row.key.starts_with("gemini") { "gemini" } else { "claude" };
+                let weekly = row.key.ends_with("_weekly");
+                if !weekly {
+                    if index > 0 { parts.push(Space(14.0)); }
+                    parts.extend([Icon(model), Space(4.0)]);
+                } else { parts.push(Space(8.0)); }
+                parts.extend([Tag(if weekly { "W" } else { "S" }), Space(2.0)]);
+            } else {
+                if index > 0 { parts.push(Space(8.0)); }
+                if row.key == "session" || row.key == "weekly" { parts.extend([Tag(row_tag(row)), Space(2.0)]); }
             }
             parts.push(Percent(row.remaining_percent));
         }
@@ -194,11 +202,13 @@ mod tests {
         assert!(tooltip(&groups, SummaryStyle::Quota).contains("4h12m"));
     }
     #[test]
-    fn antigravity_groups_two_distinct_model_icons_and_percentages() {
-        let groups = [sample("antigravity", ["gemini", "claude"], [Some(95), Some(22)])];
+    fn antigravity_expands_each_model_with_its_own_icon_and_session_weekly_values() {
+        let mut groups = [sample("antigravity", ["gemini", "gemini_weekly"], [None, Some(70)])];
+        groups[0].rows.extend(sample("antigravity", ["claude", "claude_weekly"], [Some(98), Some(87)]).rows);
         let parts = compact_parts(&groups);
         assert_eq!(parts.iter().filter_map(|part| if let CompactPart::Icon(id) = part { Some(*id) } else { None }).collect::<Vec<_>>(), vec!["antigravity", "gemini", "claude"]);
-        assert_eq!(parts.iter().filter_map(|part| if let CompactPart::Percent(value) = part { Some(*value) } else { None }).collect::<Vec<_>>(), vec![Some(95), Some(22)]);
+        assert_eq!(parts.iter().filter_map(|part| match part { CompactPart::Tag(tag) => Some(*tag), _ => None }).collect::<Vec<_>>(), vec!["S", "W", "S", "W"]);
+        assert_eq!(parts.iter().filter_map(|part| if let CompactPart::Percent(value) = part { Some(*value) } else { None }).collect::<Vec<_>>(), vec![None, Some(70), Some(98), Some(87)]);
     }
     #[test]
     fn missing_percentage_stays_unknown_and_is_not_confused_with_zero() {
