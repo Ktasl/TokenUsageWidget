@@ -1,5 +1,9 @@
 # TokenUsageWidget
 
+## 20261218.1 測試版
+
+- 選單列精簡樣式的 Antigravity 改為完整展開：Gemini 與 Claude 各自一個圖示，後面分別列出 S（5 小時）與 W（每週）剩餘額度，排列方式與 Claude、Codex 相同。雙額度與倒數樣式也改為兩欄，每個模型一欄。
+
 ## 20261217.1 測試版
 
 - 修正 Antigravity 的 Gemini 4（Neon、Carbon、Hydrogen）與 Orchestrator 被算進 Claude 5 小時額度的問題；現在歸到 Gemini Pro，選單列的 Gemini 數字也恢復顯示。

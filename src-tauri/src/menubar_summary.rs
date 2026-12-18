@@ -121,7 +121,9 @@ fn groups(config: &Configuration, snapshots: &[Snapshot], failed: &HashSet<Strin
             let label = if config.gemini_metric != "flash" && gemini.is_none() { "Gemini Flash" } else { requested };
             ("AG".into(), vec![
                 row("gemini", label, progress(snapshot, label), snapshot, has_error, now),
+                row("gemini_weekly", "Gemini Weekly", progress(snapshot, "Gemini Weekly"), snapshot, has_error, now),
                 row("claude", "Claude", progress(snapshot, "Claude"), snapshot, has_error, now),
+                row("claude_weekly", "Claude Weekly", progress(snapshot, "Claude Weekly"), snapshot, has_error, now),
             ])
         } else {
             let selected = config.metric_selections.get(id).and_then(|label| progress(snapshot, label));
@@ -138,7 +140,10 @@ fn summary(locked: &State, now: u64) -> SummaryState {
         groups: groups(&locked.config, &background_refresh::get_background_usage(), &locked.failed, now), error: locked.error.clone() }
 }
 fn row_tag(row: &SummaryRow) -> &'static str {
-    match row.key.as_str() { "session" => "S", "weekly" => "W", "gemini" => "G", "claude" => "C", _ => "Q" }
+    match row.key.as_str() {
+        "session" => "S", "weekly" => "W", "gemini" => "G", "gemini_weekly" => "GW",
+        "claude" => "C", "claude_weekly" => "CW", _ => "Q",
+    }
 }
 fn row_text(row: &SummaryRow) -> String {
     match (row.remaining_percent, row.countdown.as_deref()) {
@@ -154,8 +159,15 @@ fn text_rows(group: &SummaryGroup) -> [String; 2] {
 }
 
 fn columns_text(groups: &[SummaryGroup]) -> Vec<[String; 2]> {
-    if groups.is_empty() { vec![["TU".into(), "--".into()]] }
-    else { groups.iter().map(text_rows).collect() }
+    if groups.is_empty() { return vec![["TU".into(), "--".into()]]; }
+    groups.iter().flat_map(|group| {
+        // Antigravity has two models with a 5h and a weekly row each: one
+        // two-row column per model, so no row is dropped.
+        group.rows.chunks(2).enumerate().map(|(index, rows)| {
+            let name = if index == 0 { group.name.clone() } else { " ".repeat(group.name.len()) };
+            text_rows(&SummaryGroup { id: group.id.clone(), name, rows: rows.to_vec() })
+        }).collect::<Vec<_>>()
+    }).collect()
 }
 
 #[cfg(target_os = "macos")]
@@ -266,7 +278,8 @@ pub(crate) fn render_synthetic_preview(path: &std::path::Path) -> Result<(), Str
     let groups = vec![
         SummaryGroup { id: "claude".into(), name: "Claude".into(), rows: vec![sample("session", "Session", 87, "3h24m"), sample("weekly", "Weekly", 72, "3d04h05m")] },
         SummaryGroup { id: "codex".into(), name: "Codex".into(), rows: vec![sample("session", "Session", 94, "4h00m"), sample("weekly", "Weekly", 99, "6d08h00m")] },
-        SummaryGroup { id: "antigravity".into(), name: "AG".into(), rows: vec![sample("gemini", "Gemini Pro", 95, "4h53m"), sample("claude", "Claude", 0, "2h09m")] },
+        SummaryGroup { id: "antigravity".into(), name: "AG".into(), rows: vec![sample("gemini", "Gemini Pro", 95, "4h53m"), sample("gemini_weekly", "Gemini Weekly", 80, "5d02h00m"),
+            sample("claude", "Claude", 0, "2h09m"), sample("claude_weekly", "Claude Weekly", 41, "5d02h00m")] },
     ];
     for (style, output) in [(SummaryStyle::Quota, path.to_path_buf()), (SummaryStyle::Compact, path.with_file_name("native-preview-compact.png"))] {
     let (rep, _) = render::render_bitmap(&groups, style)?;
@@ -316,11 +329,23 @@ mod tests {
         assert_eq!(output[0].name, "AG");
         assert_eq!(output[0].rows[0].label, "Gemini Flash");
         assert_eq!(output[0].rows[0].remaining_percent, Some(95));
-        assert_eq!(output[0].rows[1].remaining_percent, Some(20));
+        assert_eq!(output[0].rows[2].remaining_percent, Some(20));
         let only_claude = vec![snapshot("antigravity", vec![metric("Claude", 80.0, Some(NOW+120_000))])];
         let output = groups(&config("antigravity"), &only_claude, &HashSet::new(), NOW);
         assert_eq!(output[0].rows[0].remaining_percent, None);
-        assert_eq!(output[0].rows[1].remaining_percent, Some(20));
+        assert_eq!(output[0].rows[2].remaining_percent, Some(20));
+    }
+    #[test]
+    fn antigravity_shows_both_models_with_their_weekly_quota() {
+        let snapshots = vec![snapshot("antigravity", vec![metric("Gemini Pro", 5.0, Some(NOW+60_000)), metric("Gemini Weekly", 30.0, Some(NOW+172_800_000)),
+            metric("Claude", 2.0, Some(NOW+120_000)), metric("Claude Weekly", 13.0, None)])];
+        let output = groups(&config("antigravity"), &snapshots, &HashSet::new(), NOW);
+        let rows: Vec<_> = output[0].rows.iter().map(|row| (row.key.as_str(), row.remaining_percent)).collect();
+        assert_eq!(rows, vec![("gemini", Some(95)), ("gemini_weekly", Some(70)), ("claude", Some(98)), ("claude_weekly", Some(87))]);
+        let columns = columns_text(&output);
+        assert_eq!(columns.len(), 2);
+        assert!(columns[0][0].starts_with("AG G 95%") && columns[0][1].contains("GW 70%"));
+        assert!(columns[1][0].starts_with("   C 98%") && columns[1][1].contains("CW 87%"));
     }
     #[test]
     fn explicit_flash_never_selects_pro_or_claude() {

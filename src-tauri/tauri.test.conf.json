@@ -55,7 +55,7 @@
     "macOS": {
       "minimumSystemVersion": "13.0",
       "signingIdentity": "-",
-      "bundleVersion": "20261217.1"
+      "bundleVersion": "20261218.1"
     },
     "resources": [
       "resources/bundled_plugins/**/*",
